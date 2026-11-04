@@ -1,7 +1,7 @@
 /* You can add global styles to this file, and also import other style files */
 @use 'primeicons/primeicons.css';
-@use '@/assets/layout/layout.scss';
-@use '@/assets/demo/demo.scss';
+@use './assets/layout/layout.scss';
+@use './assets/demo/demo.scss';
 
 .transactions-table .p-datatable-tbody > tr:nth-child(even) > td {
     background: color-mix(in srgb, var(--surface-hover) 55%, var(--surface-card) 45%);

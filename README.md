@@ -1,6 +1,18 @@
-# Sakai19
+# PIX Portal
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.
+Angular 21.2.25, Angular CLI/build 21.2.29 e Node.js 24.22.2 LTS (linha suportada oficialmente pelo Angular 21) (fixado em `.nvmrc` e `.node-version`).
+
+```bash
+nvm use
+npm ci
+npm start
+npm run build
+CHROME_BIN=/usr/bin/google-chrome npm test -- --watch=false --browsers=ChromeHeadless
+```
+
+O build usa `@angular/build` (esbuild), e os testes Jasmine/Karma usam Chrome Headless. A saída de produção fica em `dist/sakai-ng/browser`.
+
+Angular e PrimeNG permanecem na linha 21 para preservar a licença MIT da versão Community instalada. O PrimeNG 22 mudou para Community/Commercial; sua adoção depende de confirmar a elegibilidade/licença da empresa antes de atualizar a interface. Consulte o [guia oficial da versão 22](https://primeng.dev/migration/v22). As versões exatas estão no `package.json` e no lockfile.
 
 ## Development server
 
