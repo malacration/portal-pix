@@ -13,8 +13,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test -- --watch=false --browsers=ChromeHeadless
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
 
-      # Runs before `npm ci` so only tracked files and package-lock.json are scanned.
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Separate job (no `needs`) so a security failure never skips the build and tests.
+      # Nothing is installed here, so only tracked files and package-lock.json are scanned.
       # Secrets are scanned without a severity filter (Trivy applies `severity` to secret
       # findings too, and rates some real credentials MEDIUM/LOW); the HIGH/CRITICAL and
       # ignore-unfixed thresholds apply only to the dependency scan.
@@ -72,13 +87,3 @@ jobs:
           path: ${{ runner.temp }}/trivy-vuln-report.json
           if-no-files-found: warn
           retention-days: 50
-
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm test -- --watch=false --browsers=ChromeHeadless
-        env:
-          CHROME_BIN: /usr/bin/google-chrome
