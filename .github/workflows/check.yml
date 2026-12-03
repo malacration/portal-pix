@@ -15,37 +15,65 @@ jobs:
       - uses: actions/checkout@v7.0.1
 
       # Runs before `npm ci` so only tracked files and package-lock.json are scanned.
-      # The JSON report goes to runner.temp so the gate scan does not read it back.
-      - name: Security scan report (secrets + HIGH/CRITICAL deps)
+      # Secrets are scanned without a severity filter (Trivy applies `severity` to secret
+      # findings too, and rates some real credentials MEDIUM/LOW); the HIGH/CRITICAL and
+      # ignore-unfixed thresholds apply only to the dependency scan.
+      # JSON reports go to runner.temp so later scans do not read them back.
+      - name: Secret scan report (all severities)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
-          scanners: secret,vuln
+          scanners: secret
+          format: json
+          output: ${{ runner.temp }}/trivy-secret-report.json
+          exit-code: '0'
+
+      - name: Dependency scan report (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           format: json
-          output: ${{ runner.temp }}/trivy-report.json
+          output: ${{ runner.temp }}/trivy-vuln-report.json
           exit-code: '0'
+          skip-setup-trivy: true
 
-      - name: Security gate (fails on secrets or HIGH/CRITICAL deps)
+      - name: Secret gate (fails on any secret)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
-          scanners: secret,vuln
+          scanners: secret
+          format: table
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      # Runs even if the secret gate failed, so both results show up in one run.
+      - name: Dependency gate (fails on HIGH/CRITICAL with a fix)
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           format: table
           exit-code: '1'
           skip-setup-trivy: true
 
-      - name: Upload security scan report
+      - name: Upload security scan reports
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trivy-report
-          path: ${{ runner.temp }}/trivy-report.json
+          path: |
+            ${{ runner.temp }}/trivy-secret-report.json
+            ${{ runner.temp }}/trivy-vuln-report.json
           if-no-files-found: warn
           retention-days: 50
 
