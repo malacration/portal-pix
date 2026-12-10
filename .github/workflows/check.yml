@@ -22,3 +22,68 @@ jobs:
       - run: npm test -- --watch=false --browsers=ChromeHeadless
         env:
           CHROME_BIN: /usr/bin/google-chrome
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Separate job (no `needs`) so a security failure never skips the build and tests.
+      # Nothing is installed here, so only tracked files and package-lock.json are scanned.
+      # Secrets are scanned without a severity filter (Trivy applies `severity` to secret
+      # findings too, and rates some real credentials MEDIUM/LOW); the HIGH/CRITICAL and
+      # ignore-unfixed thresholds apply only to the dependency scan.
+      # The Trivy cache lives in runner.temp (the action default is inside the workspace),
+      # and the vuln report is written there too, so no scan reads them back.
+      # Secret results are printed as severity/rule/file:line only and never uploaded:
+      # Trivy's table/JSON output carries the surrounding source lines, which could expose
+      # adjacent credentials.
+      - name: Secret gate (fails on any secret)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          format: template
+          template: '{{- range . }}{{- $t := .Target }}{{- range .Secrets }}{{ .Severity }} {{ .RuleID }} {{ $t }}:{{ .StartLine }}{{ "\n" }}{{- end }}{{- end }}'
+          exit-code: '1'
+          cache-dir: ${{ runner.temp }}/trivy
+
+      # The dependency steps run even if the secret gate failed, so both results show up.
+      - name: Dependency scan report (HIGH/CRITICAL)
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: json
+          output: ${{ runner.temp }}/trivy-vuln-report.json
+          exit-code: '0'
+          cache-dir: ${{ runner.temp }}/trivy
+          skip-setup-trivy: true
+
+      - name: Dependency gate (fails on HIGH/CRITICAL with a fix)
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+          cache-dir: ${{ runner.temp }}/trivy
+          skip-setup-trivy: true
+
+      - name: Upload dependency scan report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-vuln-report
+          path: ${{ runner.temp }}/trivy-vuln-report.json
+          if-no-files-found: warn
+          retention-days: 50
